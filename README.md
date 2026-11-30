@@ -3,11 +3,13 @@
 Projekt 2 z Programowania V (laboratoria 6–9). Aplikacja prowadzi od wczytania pliku CSV przez diagnozę
 i czyszczenie danych do wizualizacji i eksportu, a każda zmiana zbioru jest zapisana w raporcie.
 
-**Stan: lab 6 i 7 gotowe.**
+**Stan: lab 6, 7 i 8 gotowe.**
 - Lab 6: profil danych, wykrywanie problemów, pipeline czyszczenia, raport przed/po, `cleaned.csv`.
 - Lab 7: wykresy (histogram, punktowy, pudełkowy, słupkowy) z walidacją kolumn, wykresy przed/po, analiza korelacji.
+- Lab 8: okno Tkinter/ttk: wczytanie CSV, podgląd, profil, operacje czyszczenia z dziennikiem, wybór parametrów
+  wykresu z list kolumn dopasowanych do typów.
 
-Lab 8 (GUI Tkinter) i 9 (eksport, dokumentacja końcowa) w przygotowaniu.
+Lab 9 (wykres w oknie, eksport, dokumentacja końcowa) w przygotowaniu.
 
 ## Wymagania i instalacja
 
@@ -98,6 +100,44 @@ kolumny na osiach X i Y, skala logarytmiczna bez wartości dodatnich i niepopraw
 nieznany rodzaj wykresu lub metoda). Dane surowe z tekstami w kolumnach liczbowych (np. `?`) da się narysować:
 teksty są pomijane, a ich liczba trafia do tytułu wykresu.
 
+## Uruchomienie (lab 8, okno)
+
+```bash
+python run_gui.py                                        # okno; plik wybiera się przyciskiem „Otwórz CSV…”
+python run_gui.py data/california_housing_projekt2.csv   # od razu wczytuje plik
+```
+
+Zakładki:
+
+- **Podgląd danych**: pierwsze 200 rekordów, danych bieżących albo surowych.
+- **Profil**: liczba rekordów i kolumn, pełne duplikaty, braki (liczba i %), typy, liczba unikalnych wartości,
+  statystyki opisowe, tekstowe oznaczenia braku w kolumnach liczbowych; dla danych bieżących albo surowych.
+- **Czyszczenie**: duplikaty (pełne albo według zaznaczonego klucza), tekstowe oznaczenia braku → NaN, braki
+  (mediana, średnia, najczęstsza wartość, stała albo usunięcie rekordów; listę strategii dobiera typ kolumny),
+  reguła zakresu (min / max, akcja `flag` / `nan` / `drop` / `clip`), wartości odstające IQR (współczynnik i akcja),
+  cała konfiguracja z pliku JSON, przywrócenie danych surowych. Przyciski „Policz (bez zmian)” pokazują liczbę
+  naruszeń reguły i wartości odstających, zanim użytkownik zdecyduje o zmianie. Pole „Uzasadnienie” trafia
+  do dziennika razem z operacją; dziennik (rekordy przed/po, liczba dotkniętych rekordów) jest pod formularzami.
+- **Wykres**: rodzaj wykresu, kolumny X / Y / grupy, przedziały, skala logarytmiczna, metoda korelacji, tytuł,
+  porównanie przed/po. Listy kolumn są dobierane do rodzaju wykresu i typów danych (bez kolumn stałych,
+  tekstowych na osi wartości i identyfikatorów). Opcja „pokaż wszystkie kolumny” pozwala wybrać dowolną kolumnę.
+  Wtedy „Sprawdź wykres” blokuje zły wybór z komunikatem z walidacji, np. dla kolumny stałej.
+
+Zachowanie przy błędach:
+
+- Błędny plik (wadliwy wiersz, puste dane, nieczytelne kodowanie) daje komunikat. Okno działa dalej, a wcześniej
+  wczytane dane zostają bez zmian. Opcja „pomijaj wadliwe wiersze” wczytuje plik bez nich i podaje ich liczbę.
+- Złe parametry (np. tekst w polu „min”, współczynnik IQR ≤ 0, brak wybranej kolumny, konfiguracja z kolumnami,
+  których nie ma w pliku) dają komunikat ze wskazówką. Operacja działa na kopii sesji, więc błąd nie zostawia
+  danych zmienionych w części (np. po kilku krokach konfiguracji).
+- Po każdej zmianie danych albo wczytaniu innego pliku wszystkie listy kolumn, tabele i dziennik są budowane
+  od nowa. Wybór, którego kolumny już nie ma, przechodzi na pierwszą dostępną kolumnę.
+
+Stan aplikacji to jeden obiekt `StudioApp` z atrybutem `session` (`DataSession` z lab 6). Zakładki nie trzymają
+własnej kopii danych. Nie ma zmiennych globalnych. Zamiana wpisów z formularzy na parametry
+(`studio/gui/forms.py`) i tekst do tabel (`studio/gui/display.py`) nie używają Tkintera, więc są testowane
+bez okna.
+
 ## Struktura
 
 ```
@@ -113,17 +153,27 @@ studio/                 logika (bez GUI)
   correlation.py        macierz korelacji, najsilniejsze pary, opis słowny bez sugerowania przyczyny
   chart_set.py          zestaw wykresów z JSON albo dobrany automatycznie dla dowolnego CSV
   chart_report.py       raport Markdown z wykresami i analizą korelacji
+  gui/                  okno (Tkinter/ttk)
+    app.py              StudioApp: stan (sesja), wczytywanie, wykonywanie operacji na kopii, odświeżanie zakładek
+    data_tabs.py        zakładki „Podgląd danych” i „Profil”
+    cleaning_tab.py     zakładka „Czyszczenie” z dziennikiem operacji
+    chart_tab.py        zakładka „Wykres”: parametry i listy kolumn
+    forms.py            wpisy z formularzy -> parametry operacji i ChartSpec (bez Tkintera)
+    display.py          tekst do tabel i etykiet (bez Tkintera)
+    widgets.py          tabela z przewijaniem, listy wyboru, wiersze formularza
 config/california.json  reguły i decyzje dla zbioru referencyjnego
 config/domyslna.json    konfiguracja dla dowolnego CSV
 config/wykresy_california.json  wykresy i wnioski dla zbioru referencyjnego
 run_lab6.py             skrypt lab 6
 run_lab7.py             skrypt lab 7
+run_gui.py              okno aplikacji (lab 8)
 tests/                  testy pytest (opis danych testowych: tests/data/OPIS.md)
 ```
 
 Założenia: operacje nie zmieniają wejściowego DataFrame, więc dane surowe w sesji zostają nietknięte,
 a operacja zakończona błędem nie zmienia danych. `DataSession.reset()` wraca do danych surowych bez ponownego
-wczytywania pliku. Brak zmiennych globalnych. Ta sama sesja posłuży jako model dla GUI w lab 8.
+wczytywania pliku. Brak zmiennych globalnych. Ta sama sesja jest modelem dla okna (lab 8). Okno tylko zbiera
+parametry i wywołuje funkcje z pakietu `studio`.
 
 ## Pipeline dla zbioru California Housing
 
@@ -194,8 +244,18 @@ wykresu; wykres nie zmienia danych; porównanie przed/po; zapis do PNG, SVG i PD
 liczbowych, niestałych i bez identyfikatorów; Spearman odporny na wartość odstającą; opis korelacji bez słów
 o przyczynie; skrypt lab 7 na trzech plikach CSV i z wykresem zablokowanym przez walidację.
 
+Okno (`tests/test_gui_forms.py` bez okna, `tests/test_gui.py` na prawdziwym, ukrytym oknie Tk, komunikaty
+zbierane do listy zamiast okien dialogowych): błędny plik nie zamyka aplikacji i nie kasuje wcześniejszych
+danych; pomijanie wadliwych wierszy; po wczytaniu innego pliku listy kolumn i dziennik się odświeżają; listy
+kolumn wykresu zależą od rodzaju wykresu; wykres z kolumną stałą jest blokowany z komunikatem; operacja bez
+wczytanego pliku; duplikaty, tekstowe braki i mediana przez formularze z wpisem do dziennika; „Policz” nie zmienia
+danych; złe parametry i konfiguracja niepasująca do pliku nie zmieniają danych; reset; zamiana wpisów
+(liczby z przecinkiem, puste pola, przedziały, tokeny) na parametry.
+
 ## Znane ograniczenia
 
+- Tkinter jest częścią Pythona na Windows i macOS; na Linuksie bywa osobnym pakietem (np. `python3-tk`).
+- Okno pokazuje pierwsze 200 rekordów (cały zbiór jest w sesji i w eksporcie).
 - Separator jest wykrywany z wiersza nagłówka (najczęstszy z `,` `;` tabulator).
 - Kodowanie: UTF-8, a gdy się nie da, Windows-1250; inne trzeba podać jawnie (`load_csv(..., encoding=...)`).
 - Granice IQR są liczone na bieżących danych, więc zależą od wcześniejszych kroków (kolejność jest w konfiguracji).
@@ -209,6 +269,7 @@ o przyczynie; skrypt lab 7 na trzech plikach CSV i z wykresem zablokowanym przez
 ## Źródła, biblioteki i narzędzia AI
 
 - pandas (`read_csv`, braki danych, duplikaty): https://pandas.pydata.org/docs/
+- Tkinter / ttk (`Notebook`, `Treeview`, `Combobox`, `filedialog`, `messagebox`): https://docs.python.org/3/library/tkinter.ttk.html
 - Opis zbioru California Housing (obcięcia MedInc 15.0001, HouseAge 52, MedHouseVal 5.00001):
   https://scikit-learn.org/stable/datasets/real_world.html#california-housing-dataset
 - matplotlib (`Figure` bez `pyplot`, `boxplot`, `scatter`, `bar`): https://matplotlib.org/stable/
